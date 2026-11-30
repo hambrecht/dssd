@@ -118,7 +118,7 @@ test_that("Only the implemented design parameters are stored", {
                              line.length = 4500,
                              seg.threshold = 50,
                              design.angle = 45),
-                 "Both sampers and line.length have been supplied for stratum 1, samplers argument will be ignored.")
+                 "Both samplers and line.length have been supplied for stratum 1, samplers argument will be ignored.")
 
   expect_true(inherits(line.design, "Line.Transect.Design"))
   expect_true(line.design@line.length == 4500)
@@ -146,7 +146,7 @@ test_that("Only the implemented design parameters are stored", {
                                             line.length = 100,
                                             seg.threshold = 50,
                                             design.angle = 45),
-                 "Both sampers and line.length have been supplied for stratum 1, samplers argument will be ignored.")
+                 "Both samplers and line.length have been supplied for stratum 1, samplers argument will be ignored.")
 
   # ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
   # Multi-strata examples
@@ -445,7 +445,7 @@ test_that("Only the implemented design parameters are stored", {
                                      bounding.shape = c("rectangle", "convex.hull", "convex.hull"),
                                      design.angle = 45,
                                      truncation = 1),
-               "Non NA values have been provided for bounding shape in strata where a zigzag design was NOT selected. These vaues will be ignored.")
+               "Non NA values have been provided for bounding shape in strata where a zigzag design was NOT selected. These values will be ignored.")
 
   expect_equal(design@bounding.shape, c("rectangle", NA, "convex.hull"))
 

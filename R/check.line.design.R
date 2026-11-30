@@ -47,7 +47,7 @@ check.line.design <- function(object){
       return("NA values have been provided for segment length in strata where a segmented grid design has been selected.")
     }
     if(any(!is.na(object@seg.length[index.neg]))){
-      warning("Non NA values have been provided for segment length in strata where a segmented grid design was NOT selected. These vaues will be ignored.", call. = FALSE)
+      warning("Non NA values have been provided for segment length in strata where a segmented grid design was NOT selected. These values will be ignored.", call. = FALSE)
       object@seg.length[index.neg] <- NA
     }
 
@@ -74,7 +74,7 @@ check.line.design <- function(object){
       return("NA values have been provided for segment threshold in strata where a segmented grid design has been selected.")
     }
     if(any(!is.na(object@seg.threshold[index.neg]))){
-      warning("Non NA values have been provided for segment threshold in strata where a segmented grid design was NOT selected. These vaues will be ignored.", call. = FALSE)
+      warning("Non NA values have been provided for segment threshold in strata where a segmented grid design was NOT selected. These values will be ignored.", call. = FALSE)
       object@seg.threshold[index.neg] <- NA
     }
   }
@@ -104,7 +104,7 @@ check.line.design <- function(object){
       return("NA values have been provided for bounding shape in strata where a zigzag design has been selected. Please supply valid values.")
     }
     if(any(!is.na(object@bounding.shape[index.neg]))){
-      warning("Non NA values have been provided for bounding shape in strata where a zigzag design was NOT selected. These vaues will be ignored.", call. = FALSE)
+      warning("Non NA values have been provided for bounding shape in strata where a zigzag design was NOT selected. These values will be ignored.", call. = FALSE)
       object@bounding.shape[index.neg] <- NA
     }
   }
@@ -233,7 +233,7 @@ check.line.design <- function(object){
         warning("Both spacing and line.length have been supplied for stratum  ",i,", line.length argument will be ignored.", call. = FALSE)
         line.length[i] <- NA
       }else if(!is.na(line.length[i]) && !is.na(samplers[i])){
-        warning("Both sampers and line.length have been supplied for stratum ",i,", samplers argument will be ignored.", call. = FALSE)
+        warning("Both samplers and line.length have been supplied for stratum ",i,", samplers argument will be ignored.", call. = FALSE)
         samplers[i] <- NA
       }
     }

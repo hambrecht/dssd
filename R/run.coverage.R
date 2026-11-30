@@ -69,13 +69,13 @@ run.coverage <- function(design, reps = 10, save.transects = "", run.parallel = 
   #Store values
   cov.area <- transect.count <- line.length <- trackline <- cyclictrackline <- matrix(rep(NA, reps*strata.count), ncol = strata.count, dimnames = list(1:reps, strata.names))
   total.hits <- rep(0, grid.count)
-  run.single.coverage.rep <- function(rep, design, pts, grid.count, save.transects){
+  run.single.coverage.rep <- function(rep.id, design, pts, grid.count, save.transects){
     transects <- generate.transects(design, quiet = TRUE)
     if(is.null(transects)){
       return(list(success = FALSE))
     }
     if(save.transects != ""){
-      suppressMessages(write.transects(transects, paste(save.transects, "/S", rep, ".shp", sep = "")))
+      suppressMessages(write.transects(transects, paste(save.transects, "/S", rep.id, ".shp", sep = "")))
     }
     polys <- transects@cov.area.polys$geometry
     hits <- lapply(polys, FUN = inout, pts = pts)
@@ -119,16 +119,28 @@ run.coverage <- function(design, reps = 10, save.transects = "", run.parallel = 
     }
     my.cluster <- parallel::makeCluster(n.cores)
     on.exit(parallel::stopCluster(my.cluster), add = TRUE)
+    # One independent L'Ecuyer-CMRG stream per repetition, seeded from the
+    # caller's RNG, so results are reproducible after set.seed() regardless of
+    # the number of cores or the order in which repetitions are scheduled
+    rep.seeds <- vector("list", reps)
+    rep.seeds[[1]] <- c(10407L, sample.int(.Machine$integer.max - 1L, 6, replace = TRUE))
+    if(reps > 1){
+      for(i in 2:reps){
+        rep.seeds[[i]] <- parallel::nextRNGStream(rep.seeds[[i-1]])
+      }
+    }
     parallel::clusterEvalQ(my.cluster, library(dssd))
     worker.state <- list(design = design,
                          pts = pts,
                          grid.count = grid.count,
                          save.transects = save.transects)
     parallel::clusterExport(my.cluster,
-                            varlist = c("worker.state", "run.single.coverage.rep", "inout"),
+                            varlist = c("worker.state", "rep.seeds", "run.single.coverage.rep", "inout"),
                             envir = environment())
     worker.fun <- function(i){
-      run.single.coverage.rep(rep = i,
+      RNGkind("L'Ecuyer-CMRG")
+      assign(".Random.seed", rep.seeds[[i]], envir = globalenv())
+      run.single.coverage.rep(rep.id = i,
                               design = worker.state$design,
                               pts = worker.state$pts,
                               grid.count = worker.state$grid.count,
@@ -136,11 +148,9 @@ run.coverage <- function(design, reps = 10, save.transects = "", run.parallel = 
     }
     parallel::clusterExport(my.cluster, varlist = "worker.fun", envir = environment())
     rep.results <- parallel::parLapplyLB(my.cluster, X = as.list(1:reps), fun = worker.fun)
-    parallel::stopCluster(my.cluster)
-    on.exit()
   }else{
     for(rep in 1:reps){
-      rep.results[[rep]] <- run.single.coverage.rep(rep = rep,
+      rep.results[[rep]] <- run.single.coverage.rep(rep.id = rep,
                                                     design = design,
                                                     pts = pts,
                                                     grid.count = grid.count,

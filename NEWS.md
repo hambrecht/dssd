@@ -2,9 +2,13 @@
 
 Enhancements
 
-* `run.coverage()` gains a `run.parallel` option to run the coverage repetitions on multiple cores.
+* `run.coverage()` gains a `run.parallel` option to run the coverage repetitions on multiple cores. Each repetition has its own L'Ecuyer-CMRG random number stream, so parallel results are reproducible after `set.seed()` for any number of cores.
 * Faster transect generation: the geometry validity check now uses `extSoftVersion()` rather than `sessionInfo()`, and transects are assembled across strata without growing an sfc object in a loop.
 * `run.coverage()` records the truncation distance it used. Printing or plotting a design, or calling `get.coverage()`, warns if the design's truncation has since changed and the coverage is out of date.
+
+Bug Fixes
+
+* Fixed typos in the design check warning messages ("vaues", "sampers").
 
 # dssd 1.0.3
 
