@@ -119,8 +119,9 @@ check.line.design <- function(object){
   if(length(object@design) != strata.count){
     return("Design description argument has a different number of values than there are strata, please supply a single global value or one value per stratum.")
   }
-  if(any(!(object@design %in% c("random", "systematic", "eszigzag", "eszigzagcom", "segmentedgrid", "segmentedtrack")))){
-    index <- which(!object@design %in% c("random", "systematic", "eszigzag", "eszigzagcom", "segmentedgrid", "segmentedtrack"))
+  valid.designs <- c("random", "systematic", "eszigzag", "eszigzagcom", "segmentedgrid", "segmentedtrack", "rosette", "rosettezigzag")
+  if(any(!(object@design %in% valid.designs))){
+    index <- which(!object@design %in% valid.designs)
     return(paste("Unrecognised designs: ", paste(object@design[index], collapse = ", "), sep = ""))
   }
 
@@ -276,6 +277,11 @@ check.line.design <- function(object){
   if(spacing.len >= 1 && length(object@effort.allocation) != 0){
     warning("Effort allocation not applicable when effort is determined by spacing, it will be ignored.", call. = FALSE)
     object@effort.allocation <- numeric(0)
+  }
+
+  # ROSETTE DESIGN CHECKS
+  if(inherits(object, "Rosette.Transect.Design")){
+    object <- check.rosette.design(object)
   }
 
   return(object)

@@ -120,9 +120,12 @@ setMethod(
                        "systematic" = "systematically spaced parallel transects",
                        "eszigzag" = "equal spaced zigzag",
                        "eszigzagcom" = "complementaty equal spaced zigzags",
-                       "segmentedgrid" = "segmented grid")
+                       "segmentedgrid" = "segmented grid",
+                       "rosette" = "rosette of triangular petals",
+                       "rosettezigzag" = "rosette of zigzag petals")
       cat("Design: ", design, fill = TRUE)
-      if(object@design[strat] %in% c("systematic", "eszigzag", "eszigzagcom", "segmentedgrid")){
+      if(object@design[strat] %in% c("systematic", "eszigzag", "eszigzagcom", "segmentedgrid") ||
+         (object@design[strat] %in% c("rosette", "rosettezigzag") && !is.na(object@spacing[strat]))){
         cat("Spacing: ", object@spacing[strat], fill = TRUE)
       }
       cat("Line length:", object@line.length[strat], fill = TRUE)

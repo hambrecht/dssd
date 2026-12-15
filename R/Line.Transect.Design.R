@@ -185,6 +185,7 @@ gt.LT.fun.body <- function(object, quiet, ...){
   #Store all lines in a list
   transects <- list()
   polys <- list()
+  rosette.extra <- list()
   trackline <- cyclictrackline <- numeric(0)
   #Iterate over strata calling the appropriate method for the design.
   #Main grid generation
@@ -224,6 +225,16 @@ gt.LT.fun.body <- function(object, quiet, ...){
         trackline[strat] <- track.temp$trackline
         cyclictrackline[strat] <- track.temp$cyclictrackline
       }
+    }else if(design[strat] %in% c("rosette", "rosettezigzag")){
+      temp <- generate.rosettes(object, strat, samplers[strat], line.length[strat], spacing[strat], by.spacing[strat], quiet = quiet)
+      if(!is.null(temp)){
+        transects[[strat]] <- temp$transects
+        polys[[strat]] <- temp$cover.polys
+        rosette.extra[[strat]] <- temp
+        spacing[strat] <- temp$spacing
+        trackline[strat] <- temp$trackline
+        cyclictrackline[strat] <- temp$cyclictrackline
+      }
     }else{
       message("This design is not supported at present")
       transects[[strat]] = NULL
@@ -245,8 +256,22 @@ gt.LT.fun.body <- function(object, quiet, ...){
   # copies the whole growing collection each time (O(n^2) for n transects)
   temp.list <- list()
   poly.list <- list()
+  petal.rows <- flight.rows <- centre.rows <- list()
   for(strat in seq(along = index)){
     n.trans <- length(transects[[index[strat]]])
+    if(length(rosette.extra) >= index[strat] && !is.null(rosette.extra[[index[strat]]])){
+      # Petals, flights and centres share the rosette (transect) IDs
+      extra <- rosette.extra[[index[strat]]]
+      ids <- transect.count + seq_len(n.trans)
+      for(i in seq_len(n.trans)){
+        pr <- extra$petal.rows[[i]]
+        petal.rows[[length(petal.rows)+1]] <- sf::st_sf(data.frame(transect = ids[i], strata = strata.names[index[strat]], petal = pr$petal, flight = pr$flight), geom = sf::st_sfc(pr$geom))
+        fr <- extra$flight.rows[[i]]
+        flight.sfc <- sf::st_sfc(fr$geom)
+        flight.rows[[length(flight.rows)+1]] <- sf::st_sf(data.frame(transect = ids[i], strata = strata.names[index[strat]], flight = fr$flight, petals = fr$petals, length = as.numeric(sf::st_length(flight.sfc))), geom = flight.sfc)
+      }
+      centre.rows[[length(centre.rows)+1]] <- sf::st_sf(data.frame(transect = ids, strata = strata.names[index[strat]]), geom = sf::st_sfc(lapply(seq_len(nrow(extra$centres)), function(i) sf::st_point(extra$centres[i,]))))
+    }
     for(i in seq_len(n.trans)){
       transect.count <- transect.count + 1
       temp.list[[transect.count]] <- transects[[index[strat]]][[i]]
@@ -267,7 +292,17 @@ gt.LT.fun.body <- function(object, quiet, ...){
   sf::st_crs(all.polys) <- region.crs
   
   #Make a survey object
-  if(inherits(object, "Segment.Transect.Design")){
+  if(inherits(object, "Rosette.Transect.Design")){
+    combine <- function(rows){
+      if(length(rows) == 0){
+        return(NULL)
+      }
+      out <- do.call(rbind, rows)
+      sf::st_crs(out) <- region.crs
+      out
+    }
+    transect <- new(Class="Rosette.Transect", design = object@design, lines = all.transects, samp.count = sampler.count, line.length = line.length, effort.allocation = object@effort.allocation, spacing = spacing, design.angle = object@design.angle, edge.protocol = object@edge.protocol, cov.area = cov.areas, cov.area.polys = all.polys, strata.area = region@area, strata.names = strata.names, trackline = trackline, cyclictrackline = cyclictrackline, petal.lines = combine(petal.rows), flights = combine(flight.rows), centres = combine(centre.rows))
+  }else if(inherits(object, "Segment.Transect.Design")){
     transect <- new(Class="Segment.Transect", design = object@design, lines = all.transects, samp.count = sampler.count, line.length = line.length, seg.length = seg.length, effort.allocation = object@effort.allocation, spacing = spacing, design.angle = object@design.angle, edge.protocol = object@edge.protocol, cov.area = cov.areas, cov.area.polys = all.polys, strata.area = region@area, strata.names = strata.names, trackline = trackline, cyclictrackline = cyclictrackline, seg.threshold = seg.threshold)
   }else{
     transect <- new(Class="Line.Transect", design = object@design, lines = all.transects, samp.count = sampler.count, line.length = line.length, effort.allocation = object@effort.allocation, spacing = spacing, design.angle = object@design.angle, edge.protocol = object@edge.protocol, cov.area = cov.areas, cov.area.polys = all.polys, strata.area = region@area, strata.names = strata.names, trackline = trackline, cyclictrackline = cyclictrackline)

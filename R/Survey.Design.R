@@ -156,10 +156,33 @@ setMethod(
                        "systematic" = "systematically spaced transects",
                        "eszigzag" = "equal spaced zigzag",
                        "eszigzagcom" = "complementaty equal spaced zigzags",
-                       "segmentedgrid" = "segmented grid")
+                       "segmentedgrid" = "segmented grid",
+                       "rosette" = "rosette of triangular petals",
+                       "rosettezigzag" = "rosette of zigzag petals")
       cat("Design: ", design, fill = TRUE)
-      if(object@design[strat] %in% c("systematic", "eszigzag", "eszigzagcom", "segmentedgrid")){
-        cat("Spacing: ", object@spacing[strat], fill = TRUE)
+      is.rosette <- object@design[strat] %in% c("rosette", "rosettezigzag")
+      if(object@design[strat] %in% c("systematic", "eszigzag", "eszigzagcom", "segmentedgrid") ||
+         (is.rosette && object@centre.design[strat] == "systematic")){
+        if(length(object@spacing) > 0){
+          cat("Spacing: ", object@spacing[min(strat, length(object@spacing))], fill = TRUE)
+        }
+      }
+      if(is.rosette){
+        cat("Rosette centres: ", object@centre.design[strat], fill = TRUE)
+        cat("Petals: ", object@petals[strat], fill = TRUE)
+        cat("Petal length: ", object@petal.length[strat], fill = TRUE)
+        cat("Petal angle: ", object@petal.angle[strat], fill = TRUE)
+        cat("Petals per flight: ", object@petals.per.flight[strat], fill = TRUE)
+        if(object@design[strat] == "rosette"){
+          cat("Hub exclusion: ", object@hub.exclusion[strat], fill = TRUE)
+        }else{
+          cat("Zigzag spacing: ", object@zigzag.spacing[strat], fill = TRUE)
+          cat("Zigzag turns: ", object@zigzag.turns[strat], fill = TRUE)
+          if(object@zigzag.turns[strat] == "offset"){
+            cat("Zigzag leg offset: ", object@zigzag.offset[strat], fill = TRUE)
+          }
+        }
+        cat("Rosette footprint threshold: ", object@seg.threshold[strat], "%", sep = "", fill = TRUE)
       }
       if(length(object@samplers) == 1){
         cat("Number of samplers: ", object@samplers, " (shared across strata)", fill = TRUE)

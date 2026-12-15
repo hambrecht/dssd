@@ -6,6 +6,7 @@ export(get.coverage)
 export(make.coverage)
 export(make.design)
 export(make.region)
+export(rosette.petal.length)
 export(run.coverage)
 export(write.transects)
 exportClasses(Line.Transect)
@@ -13,6 +14,8 @@ exportClasses(Line.Transect.Design)
 exportClasses(Point.Transect)
 exportClasses(Point.Transect.Design)
 exportClasses(Region)
+exportClasses(Rosette.Transect)
+exportClasses(Rosette.Transect.Design)
 exportClasses(Segment.Transect)
 exportClasses(Segment.Transect.Design)
 exportClasses(Survey.Design)
@@ -22,38 +25,53 @@ exportMethods(get.coverage)
 exportMethods(plot)
 exportMethods(show)
 import(sf)
-importFrom(ggplot2,aes)
-importFrom(ggplot2,geom_sf)
-importFrom(ggplot2,ggplot)
-importFrom(ggplot2,ggtitle)
-importFrom(ggplot2,scale_color_viridis_c)
-importFrom(ggplot2,scale_fill_manual)
-importFrom(ggplot2,theme_bw)
-importFrom(ggplot2,theme_set)
-importFrom(grDevices,gray)
-importFrom(grDevices,heat.colors)
-importFrom(graphics,axis)
-importFrom(graphics,legend)
-importFrom(graphics,mtext)
-importFrom(graphics,par)
-importFrom(graphics,plot)
-importFrom(graphics,segments)
-importFrom(graphics,text)
-importFrom(methods,as)
-importFrom(methods,is)
-importFrom(methods,new)
-importFrom(methods,show)
-importFrom(methods,validObject)
-importFrom(sf,as_Spatial)
-importFrom(sf,st_is_valid)
-importFrom(sf,st_make_valid)
-importFrom(sf,st_set_precision)
-importFrom(sf,st_zm)
-importFrom(stats,median)
-importFrom(stats,na.omit)
-importFrom(stats,rbinom)
-importFrom(stats,runif)
-importFrom(stats,sd)
-importFrom(utils,sessionInfo)
-importFrom(utils,write.csv)
-importFrom(utils,write.table)
+importFrom(ggplot2,
+  aes,
+  geom_sf,
+  ggplot,
+  ggtitle,
+  scale_color_viridis_c,
+  scale_fill_manual,
+  theme_bw,
+  theme_set
+)
+importFrom(grDevices,
+  gray,
+  heat.colors
+)
+importFrom(graphics,
+  axis,
+  legend,
+  mtext,
+  par,
+  plot,
+  segments,
+  text
+)
+importFrom(methods,
+  as,
+  callNextMethod,
+  is,
+  new,
+  show,
+  validObject
+)
+importFrom(sf,
+  as_Spatial,
+  st_is_valid,
+  st_make_valid,
+  st_set_precision,
+  st_zm
+)
+importFrom(stats,
+  median,
+  na.omit,
+  rbinom,
+  runif,
+  sd
+)
+importFrom(utils,
+  sessionInfo,
+  write.csv,
+  write.table
+)
