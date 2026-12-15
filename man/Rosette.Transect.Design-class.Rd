@@ -23,13 +23,18 @@ designs.
 \item{\code{petals.per.flight}}{number of petals flown in a single flight.}
 
 \item{\code{hub.exclusion}}{radius around the rosette centre within which radial
-lines are not surveyed ("rosette" designs only).}
+lines are not surveyed ("rosette" designs only). Defaults to
+truncation / tan(theta/2), theta being the smaller of the petal and gap
+angles.}
 
 \item{\code{centre.design}}{how rosette centres are located: "systematic",
 "random" or "sites".}
 
 \item{\code{launch.sites}}{candidate launch sites (sf points) for
 \code{centre.design = "sites"}.}
+
+\item{\code{min.spacing}}{optional minimum distance between rosette centres for
+\code{centre.design = "random"} or \code{"sites"}.}
 
 \item{\code{zigzag.spacing}}{distance along the petal axis between successive
 zigzag turns ("rosettezigzag" designs only).}

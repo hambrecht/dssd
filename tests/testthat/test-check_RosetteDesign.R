@@ -29,7 +29,7 @@ test_that("Rosette design reproduces Linchant's layout", {
                         launch.sites = st_sfc(st_point(c(30000, 20000))))
   # Defaults: petals and gaps equal, hub from truncation
   expect_equal(design@petal.angle, 30)
-  expect_equal(design@hub.exclusion, 60/sin(15/180*pi))
+  expect_equal(design@hub.exclusion, 60/tan(15/180*pi))
   survey <- generate.transects(design)
   expect_true(inherits(survey, "Rosette.Transect"))
   expect_true(inherits(survey, "Line.Transect"))
@@ -45,8 +45,68 @@ test_that("Rosette design reproduces Linchant's layout", {
   expect_equal(survey@cov.area, survey@line.length*2*60, tolerance = 1e-6)
   # Centre is the launch site
   expect_equal(as.numeric(st_coordinates(survey@centres)), c(30000, 20000))
-  # Trackline: three 40 km flights, no transit
+  # Trackline is the flown distance: three 40 km flights; one rosette, no moves
   expect_equal(survey@trackline, 120000, tolerance = 1e-6)
+  expect_equal(survey@cyclictrackline, 120000, tolerance = 1e-6)
+  expect_equal(survey@transit, 0)
+})
+
+test_that("Linchant's 8 km petals at 30 degrees give 40.28 km flights", {
+  region <- rect.region()
+  design <- make.design(region, design = "rosette", samplers = 1,
+                        petal.length = 8000, truncation = 60,
+                        centre.design = "sites",
+                        launch.sites = st_sfc(st_point(c(30000, 20000))))
+  survey <- generate.transects(design)
+  expect_equal(survey@flights$length, rep(2*8000*(2 + 2*sin(15/180*pi)), 3))
+  expect_equal(round(survey@flights$length[1]), 40282)
+})
+
+test_that("Flown trackline and moves between centres are reported apart", {
+  region <- rect.region()
+  sites <- st_sfc(st_point(c(15000, 20000)), st_point(c(45000, 20000)))
+  design <- make.design(region, design = "rosette", samplers = 2,
+                        petal.length = rosette.petal.length(40000, 2, 30),
+                        truncation = 60, centre.design = "sites",
+                        launch.sites = sites)
+  survey <- generate.transects(design)
+  expect_equal(survey@trackline, 6*40000, tolerance = 1e-6)
+  expect_equal(survey@transit, 30000)
+  expect_equal(survey@cyclictransit, 60000)
+  cover <- make.coverage(region, n.grid.points = 50)
+  design@coverage.grid <- cover
+  design <- run.coverage(design, reps = 2, quiet = TRUE)
+  expect_equal(unname(design@design.statistics$transit["Mean", 1]), 30000)
+  expect_equal(unname(design@design.statistics$trackline["Mean", 1]), 240000)
+})
+
+test_that("Minimum spacing between random and site-based rosettes", {
+  set.seed(106)
+  region <- rect.region()
+  design <- make.design(region, design = "rosette", samplers = 4,
+                        petal.length = 8000, truncation = 60,
+                        centre.design = "random", min.spacing = 17000)
+  for(i in 1:5){
+    survey <- generate.transects(design)
+    expect_gte(min(dist(st_coordinates(survey@centres))), 17000)
+  }
+  # Sites closer than min.spacing are never used together
+  sites <- st_sfc(st_point(c(20000, 20000)), st_point(c(21000, 20000)),
+                  st_point(c(40000, 20000)))
+  design <- make.design(region, design = "rosette", samplers = 3,
+                        petal.length = 8000, truncation = 60,
+                        centre.design = "sites", launch.sites = sites,
+                        min.spacing = 5000)
+  expect_warning(survey <- generate.transects(design), "Only 2 of the 3")
+  expect_equal(nrow(survey@centres), 2)
+  expect_warning(make.design(region, design = "rosette", spacing = 20000,
+                             petal.length = 8000, truncation = 60,
+                             min.spacing = 5000),
+                 "min.spacing only applies")
+  expect_error(make.design(region, design = "rosette", samplers = 2,
+                           petal.length = 8000, truncation = 60,
+                           centre.design = "random", min.spacing = -1),
+               "min.spacing")
 })
 
 test_that("Rosette zigzag design behaves as expected", {
@@ -145,6 +205,10 @@ test_that("Rosette design argument checks", {
   expect_error(make.design(region, design = c("rosette"), samplers = 2, petal.length = c(8000, 6000),
                            truncation = 60),
                "different number of values")
+  # Zigzag legs lost when the spacing is no larger than the leg offset
+  expect_warning(make.design(region, design = "rosettezigzag", samplers = 2, petal.length = 8000,
+                             petals = 12, zigzag.spacing = 120, truncation = 60),
+                 "zigzag legs per petal can be flown")
   # Strips overlap when the hub exclusion is too small
   expect_warning(make.design(region, design = "rosette", samplers = 2, petal.length = 8000,
                              hub.exclusion = 0, truncation = 60),

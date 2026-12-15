@@ -67,7 +67,8 @@ run.coverage <- function(design, reps = 10, save.transects = "", run.parallel = 
   pts <- coverage@grid$geometry
   grid.count <- length(coverage@grid$geometry)
   #Store values
-  cov.area <- transect.count <- line.length <- trackline <- cyclictrackline <- matrix(rep(NA, reps*strata.count), ncol = strata.count, dimnames = list(1:reps, strata.names))
+  cov.area <- transect.count <- line.length <- trackline <- cyclictrackline <- transit <- cyclictransit <- matrix(rep(NA, reps*strata.count), ncol = strata.count, dimnames = list(1:reps, strata.names))
+  is.rosette <- inherits(design, "Rosette.Transect.Design")
   total.hits <- rep(0, grid.count)
   run.single.coverage.rep <- function(rep.id, design, pts, grid.count, save.transects){
     transects <- generate.transects(design, quiet = TRUE)
@@ -89,6 +90,10 @@ run.coverage <- function(design, reps = 10, save.transects = "", run.parallel = 
       out$line.length <- transects@line.length
       out$trackline <- transects@trackline
       out$cyclictrackline <- transects@cyclictrackline
+    }
+    if(inherits(transects, "Rosette.Transect")){
+      out$transit <- transects@transit
+      out$cyclictransit <- transects@cyclictransit
     }
     return(out)
   }
@@ -190,6 +195,10 @@ run.coverage <- function(design, reps = 10, save.transects = "", run.parallel = 
       trackline[rep,] <- rep.result$trackline
       cyclictrackline[rep,] <- rep.result$cyclictrackline
     }
+    if(is.rosette){
+      transit[rep,] <- rep.result$transit
+      cyclictransit[rep,] <- rep.result$cyclictransit
+    }
   }
   #Calculate summary statistics
   sampler.summary <- matrix(rep(NA, 5*(strata.count+1)), ncol = (strata.count+1), dimnames = list(c("Minimum", "Mean", "Median", "Maximum", "sd"), c(strata.names, "Total")))
@@ -285,6 +294,21 @@ run.coverage <- function(design, reps = 10, save.transects = "", run.parallel = 
     cyclictrackline.summary[5,(strata.count+1)] <- sd(cyclictrackline.totals)
     cyclictrackline.summary <- round(cyclictrackline.summary, 2)
     summary.stats$cyclictrackline <- cyclictrackline.summary
+  }
+  if(is.rosette){
+    # Moves between rosette centres, reported apart from the flown trackline
+    summarise.reps <- function(values){
+      out <- matrix(rep(NA, 5*(strata.count+1)), ncol = (strata.count+1), dimnames = list(c("Minimum", "Mean", "Median", "Maximum", "sd"), c(strata.names, "Total")))
+      stat.funs <- list(min, mean, median, max, sd)
+      totals <- apply(values, 1, FUN = sum, na.rm = TRUE)
+      for(i in seq_along(stat.funs)){
+        out[i, 1:strata.count] <- apply(values, 2, stat.funs[[i]])
+        out[i, strata.count+1] <- stat.funs[[i]](totals)
+      }
+      round(out, 2)
+    }
+    summary.stats$transit <- summarise.reps(transit)
+    summary.stats$cyclictransit <- summarise.reps(cyclictransit)
   }
   design@coverage.scores <- total.hits/reps
   # Record the truncation used so later changes to the design can be detected

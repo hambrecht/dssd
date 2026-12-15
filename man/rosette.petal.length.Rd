@@ -33,7 +33,13 @@ side, so one petal has a flight path of
 distance \eqn{D} the petal length is
 \deqn{L = D / (p (2 + 2 \sin(\alpha/2))).}
 With the values of Linchant et al. (2023), 40 km per flight, two petals per
-flight and a 30 degree petal angle, this gives a petal length of about 8 km.
+flight and a 30 degree petal angle, this gives a petal length of 7.94 km.
+Their 8 km petals at 30 degrees give 40.28 km flights; 8 km petals fit a
+40 km flight with an apex angle of 28.96 degrees.
+
+The flight path of a petal runs through the hub and corners; the parts
+excluded from survey there (see \code{hub.exclusion}) are still flown, so
+they count towards the flight distance.
 
 The flight distance should be the distance available for the petals
 themselves, i.e. excluding climb, landing and any reserve.

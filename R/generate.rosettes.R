@@ -28,12 +28,21 @@ seg.dist <- function(p1, p2, q1, q2){
   min(pt.seg(p1, q1, q2), pt.seg(p2, q1, q2), pt.seg(q1, p1, p2), pt.seg(q2, p1, p2))
 }
 
+# Distance from a vertex at which two lines meeting at `angle` degrees must
+# start so that their flat-ended strips (half width = truncation) do not
+# overlap: the inner strip edges cross on the bisector at
+# truncation / sin(angle/2) from the vertex, which projects onto each line at
+# truncation / tan(angle/2).
+rosette.clip.distance <- function(angle, truncation){
+  truncation/tan(angle/2/180*pi)
+}
+
 # Default hub exclusion radius for triangular-petal rosettes: radial lines are
 # clipped where the strips of two adjacent radial lines (separated by the
 # smaller of the apex and gap angles) would overlap.
 rosette.default.hub <- function(petals, petal.angle, truncation){
   theta.min <- min(petal.angle, 360/petals - petal.angle)
-  truncation/sin(theta.min/2/180*pi)
+  rosette.clip.distance(theta.min, truncation)
 }
 
 # Groups petals into flights. Triangular petals start and end at the hub, so
@@ -66,7 +75,7 @@ rosette.triangle.petal <- function(axis, petal.length, petal.angle, hub, truncat
   B <- petal.length*u2
   # Corner angle between the radial and tangential sides
   beta <- 90 - a
-  corner <- truncation/sin(beta/2/180*pi)
+  corner <- rosette.clip.distance(beta, truncation)
   chord <- sqrt(sum((B - A)^2))
   v <- (B - A)/chord
   pieces <- list(rbind(hub*u1, (petal.length - corner)*u1),
@@ -76,61 +85,109 @@ rosette.triangle.petal <- function(axis, petal.length, petal.angle, hub, truncat
        ok = (petal.length - corner) > hub && chord > 2*corner)
 }
 
-# Builds one zigzag petal inside a wedge (apex at the hub). Turning points
-# lie on the two long edges of the petal inset by the truncation distance,
-# so the strips of neighbouring petals never overlap. With turns = "offset"
-# consecutive legs do not share turning points: each leg stops early so it is
-# at least `offset` away from the next leg, and a short off-effort connector
-# along the inset edge joins them. With turns = "shared" legs are joined as in
-# dssd's equal spaced zigzag.
+# Builds one zigzag petal inside a wedge (apex at the hub). Strips have flat
+# ends: a leg ending at distance d from a petal edge keeps its strip inside
+# the petal when d >= truncation * cos(psi), psi being the angle between the
+# leg and the edge. Each turning point is placed at exactly that distance
+# from its edge (found by iteration, as psi depends on where the turning
+# points are), so the strips of neighbouring petals touch but never overlap.
+# For a leg along the petal axis this distance is truncation * cos(a)
+# (a = half the petal angle), and the edges moved in by that much meet on the
+# axis at truncation / tan(a) from the hub, where the zigzag starts. Legs
+# near the apex that cannot clear both edges are not flown.
+# With turns = "offset" consecutive legs do not share turning points: each leg
+# stops early so it is at least `offset` away from the next leg, and a short
+# off-effort connector along the edge joins them. With turns = "shared" legs
+# are joined as in dssd's equal spaced zigzag. The outer edge is inset by the
+# full truncation distance.
 rosette.zigzag.petal <- function(axis, petal.length, petal.angle, truncation, spacing, offset, turns){
   a <- petal.angle/2/180*pi
   w <- truncation
-  x0 <- w/sin(a)
+  fail <- list(on = list(), path = matrix(numeric(0), ncol = 2), ok = FALSE,
+               legs.planned = 0, legs.kept = 0)
+  x0 <- w/tan(a)
   x1 <- petal.length*cos(a) - w
   if(x1 <= x0 + spacing){
-    return(list(on = list(), path = matrix(numeric(0), ncol = 2), ok = FALSE))
+    return(fail)
   }
   tk <- seq(x0, x1, by = spacing)
   if(x1 - tk[length(tk)] > spacing*1e-6){
     tk <- c(tk, x1)
   }
-  hw <- function(x) (x - x0)*tan(a)
   n.legs <- length(tk) - 1
-  side <- (-1)^(0:n.legs)
-  starts <- cbind(tk[-length(tk)], side[-length(side)]*hw(tk[-length(tk)]))
-  ends <- cbind(tk[-1], -side[-length(side)]*hw(tk[-1]))
-  first <- 1
-  if(turns == "offset"){
-    shorten <- numeric(n.legs)
-    feasible <- rep(TRUE, n.legs)
-    for(k in seq_len(n.legs - 1)){
-      leg.end <- function(d){
-        x <- tk[k+1] - d
-        c(x, -side[k]*hw(x))
-      }
-      gap <- function(d){
-        seg.dist(starts[k,], leg.end(d), starts[k+1,], ends[k+1,]) - offset
-      }
-      d.max <- (tk[k+1] - tk[k])*0.999
-      if(gap(d.max) < 0){
-        feasible[k] <- FALSE
-      }else{
-        shorten[k] <- stats::uniroot(gap, c(0, d.max), tol = offset*1e-6)$root
+  side <- (-1)^(0:(n.legs - 1))      # side of each leg's start; ends on -side
+  # Point at axial position x on side s, at distance d from that edge
+  pos <- function(x, s, d) c(x, s*(x*tan(a) - d/cos(a)))
+  edge <- function(s) c(cos(a), s*sin(a))
+  # Inset needed at an endpoint on side s for the leg p-q
+  need <- function(p, q, s){
+    u <- (q - p)/sqrt(sum((q - p)^2))
+    w*abs(sum(u*edge(s)))
+  }
+  # Does the flat-ended strip of leg p-q stay inside both petal edges?
+  clears <- function(p, q){
+    u <- (q - p)/sqrt(sum((q - p)^2))
+    for(e in list(edge(1), edge(-1))){
+      cpsi <- abs(sum(u*e))
+      for(pt in list(p, q)){
+        if(abs(e[1]*pt[2] - e[2]*pt[1]) < w*cpsi - w*1e-9){
+          return(FALSE)
+        }
       }
     }
-    # Near the apex the wedge is too narrow to separate the legs; start the
-    # zigzag after the last infeasible leg
-    if(any(!feasible)){
-      first <- max(which(!feasible)) + 1
+    TRUE
+  }
+  dS <- dE <- rep(w*cos(a), n.legs)
+  delta <- rep(0, n.legs)
+  blocked <- 0
+  for(iter in 1:50){
+    starts <- t(vapply(seq_len(n.legs), function(k) pos(tk[k], side[k], dS[k]), numeric(2)))
+    ends <- t(vapply(seq_len(n.legs), function(k) pos(tk[k+1] - delta[k], -side[k], dE[k]), numeric(2)))
+    blocked <- 0
+    if(turns == "offset" && n.legs > 1){
+      # Work inwards from the outer end so each leg is shortened against the
+      # final (already shortened) next leg
+      for(k in (n.legs - 1):1){
+        leg.end <- function(d) pos(tk[k+1] - d, -side[k], dE[k])
+        gap <- function(d){
+          seg.dist(starts[k,], leg.end(d), starts[k+1,], ends[k+1,]) - offset
+        }
+        d.max <- (tk[k+1] - tk[k])*0.999
+        if(gap(d.max) < 0){
+          blocked <- k
+          break
+        }
+        delta[k] <- if(gap(0) < 0) stats::uniroot(function(d) gap(d) - offset*1e-9, c(0, d.max), tol = offset*1e-10)$root else 0
+        ends[k,] <- leg.end(delta[k])
+      }
     }
-    if(first > n.legs){
-      return(list(on = list(), path = matrix(numeric(0), ncol = 2), ok = FALSE))
+    new.dS <- vapply(seq_len(n.legs), function(k) need(starts[k,], ends[k,], side[k]), numeric(1))
+    new.dE <- vapply(seq_len(n.legs), function(k) need(starts[k,], ends[k,], -side[k]), numeric(1))
+    if(turns == "shared" && n.legs > 1){
+      # a shared turning point must suit both legs
+      joint <- pmax(new.dE[-n.legs], new.dS[-1])
+      new.dE[-n.legs] <- joint
+      new.dS[-1] <- joint
     }
-    for(k in first:n.legs){
-      x <- tk[k+1] - shorten[k]
-      ends[k,] <- c(x, -side[k]*hw(x))
+    change <- max(abs(c(new.dS - dS, new.dE - dE)))
+    dS <- new.dS
+    dE <- new.dE
+    if(change < w*1e-10){
+      break
     }
+  }
+  starts <- t(vapply(seq_len(n.legs), function(k) pos(tk[k], side[k], dS[k]), numeric(2)))
+  ends <- t(vapply(seq_len(n.legs), function(k) pos(tk[k+1] - delta[k], -side[k], dE[k]), numeric(2)))
+  ok <- vapply(seq_len(n.legs), function(k){
+    k > blocked &&
+      starts[k,2]*side[k] >= 0 && ends[k,2]*(-side[k]) >= 0 &&
+      clears(starts[k,], ends[k,])
+  }, logical(1))
+  # Near the apex the wedge is too narrow; start after the last failing leg
+  first <- if(any(!ok)) max(which(!ok)) + 1 else 1
+  if(first > n.legs){
+    fail$legs.planned <- n.legs
+    return(fail)
   }
   legs <- first:n.legs
   pieces <- lapply(legs, function(k) rbind(starts[k,], ends[k,]))
@@ -142,7 +199,9 @@ rosette.zigzag.petal <- function(axis, petal.length, petal.angle, truncation, sp
   to.world <- function(m) cbind(m[,1]*ux[1] + m[,2]*uy[1], m[,1]*ux[2] + m[,2]*uy[2])
   list(on = lapply(pieces, to.world),
        path = rbind(c(0, 0), to.world(path)),
-       ok = TRUE)
+       ok = TRUE,
+       legs.planned = n.legs,
+       legs.kept = length(legs))
 }
 
 # Builds the template of a rosette centred on (0, 0): the petals (on-effort
@@ -298,30 +357,43 @@ generate.rosettes <- function(design, strata.id, samplers, line.length, spacing,
     grid <- grid %*% rot.mat.rev
     centres <- grid[vapply(seq_len(nrow(grid)), function(i) inside(grid[i,]), logical(1)), , drop = FALSE]
   }else{
+    # Optional minimum distance between rosette centres: candidates are
+    # accepted in random order only if they are far enough from those
+    # already accepted (sequential inhibition)
+    min.spacing <- design@min.spacing[strata.id]
+    if(is.na(min.spacing)) min.spacing <- 0
+    centres <- matrix(numeric(0), ncol = 2)
+    accept <- function(pt){
+      if(min.spacing > 0 && nrow(centres) > 0 &&
+         min((centres[,1] - pt[1])^2 + (centres[,2] - pt[2])^2) < min.spacing^2){
+        return(FALSE)
+      }
+      inside(pt)
+    }
     if(centre.design == "random"){
-      centres <- matrix(numeric(0), ncol = 2)
       attempts <- 0
       while(nrow(centres) < samplers && attempts < 100){
         attempts <- attempts + 1
-        pts <- sf::st_coordinates(sf::st_sample(candidate.region, size = samplers, type = "random"))
-        ok <- vapply(seq_len(nrow(pts)), function(i) inside(pts[i,1:2]), logical(1))
-        centres <- rbind(centres, pts[ok, 1:2, drop = FALSE])
+        pts <- sf::st_coordinates(sf::st_sample(candidate.region, size = samplers, type = "random"))[, 1:2, drop = FALSE]
+        for(i in seq_len(nrow(pts))){
+          if(nrow(centres) >= samplers) break
+          if(accept(pts[i,])) centres <- rbind(centres, pts[i,])
+        }
+      }
+      if(nrow(centres) < samplers && !quiet){
+        warning(paste("Could only place ", nrow(centres), " of ", samplers, " rosettes in strata ", strata.id, " that meet the seg.threshold", ifelse(min.spacing > 0, " and min.spacing", ""), ".", sep = ""), call. = FALSE)
       }
     }else{
       sites <- sf::st_coordinates(sf::st_geometry(design@launch.sites))[, 1:2, drop = FALSE]
-      ok <- vapply(seq_len(nrow(sites)), function(i) inside(sites[i,]), logical(1))
-      sites <- sites[ok, , drop = FALSE]
-      if(nrow(sites) < samplers && !quiet){
-        warning(paste("Only ", nrow(sites), " launch sites are suitable in strata ", strata.id, " but ", samplers, " rosettes were requested. Using all suitable sites.", sep = ""), call. = FALSE)
+      for(i in sample.int(nrow(sites))){
+        if(nrow(centres) >= samplers) break
+        if(accept(sites[i,])) centres <- rbind(centres, sites[i,])
       }
-      centres <- sites[sample.int(nrow(sites), min(samplers, nrow(sites))), , drop = FALSE]
+      if(nrow(centres) < samplers && !quiet){
+        warning(paste("Only ", nrow(centres), " of the ", samplers, " requested rosettes could be placed on suitable launch sites in strata ", strata.id, ifelse(min.spacing > 0, " with this min.spacing", ""), ". Using all of them.", sep = ""), call. = FALSE)
+      }
     }
-    if(nrow(centres) > samplers){
-      centres <- centres[seq_len(samplers), , drop = FALSE]
-    }
-    if(centre.design == "random" && nrow(centres) < samplers && !quiet){
-      warning(paste("Could only place ", nrow(centres), " of ", samplers, " rosettes in strata ", strata.id, " that meet the seg.threshold.", sep = ""), call. = FALSE)
-    }
+    dimnames(centres) <- NULL
   }
   if(nrow(centres) == 0){
     if(!quiet){
@@ -369,8 +441,9 @@ generate.rosettes <- function(design, strata.id, samplers, line.length, spacing,
     }
     return(NULL)
   }
-  # Trackline: all flights plus straight-line transit between consecutive
-  # rosette centres. The cyclic trackline adds the return to the first centre.
+  # Flown distance: all flights (each starts and ends at its rosette centre).
+  # Transit: straight-line moves between consecutive rosette centres; the
+  # cyclic transit adds the move back to the first centre.
   transit <- 0
   if(nrow(kept.centres) > 1){
     transit <- sum(sqrt(rowSums(diff(kept.centres)^2)))
@@ -382,7 +455,8 @@ generate.rosettes <- function(design, strata.id, samplers, line.length, spacing,
        petal.rows = petal.rows,
        flight.rows = flight.rows,
        centres = kept.centres,
-       trackline = trackline + transit,
-       cyclictrackline = trackline + transit + closing,
+       flown = trackline,
+       transit = transit,
+       cyclictransit = transit + closing,
        rosette.length = rosette.length)
 }

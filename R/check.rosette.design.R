@@ -111,6 +111,21 @@ check.rosette.design <- function(object){
     }
   }
 
+  # MINIMUM SPACING (random and sites placement only)
+  min.spacing <- rep(NA_real_, strata.count)
+  if(length(object@min.spacing) > 0){
+    min.spacing <- per.stratum(object@min.spacing, "min.spacing")
+    if(is.character(min.spacing)) return(min.spacing)
+    if(any(na.omit(min.spacing) < 0)){
+      return("min.spacing values must be zero or greater.")
+    }
+    if(any(!is.na(min.spacing[is.any & centre.design == "systematic"]))){
+      warning("min.spacing only applies when centre.design is 'random' or 'sites'; it is ignored for systematically placed rosettes, which are set by spacing.", call. = FALSE)
+      min.spacing[centre.design == "systematic"] <- NA
+    }
+  }
+  object@min.spacing <- min.spacing
+
   # ZIGZAG ARGUMENTS
   zz.spacing <- rep(NA_real_, strata.count)
   zz.offset <- rep(NA_real_, strata.count)
@@ -174,6 +189,15 @@ check.rosette.design <- function(object){
         return(paste("The petals in stratum ", i, " are too small for the truncation distance: once the hub and petal corners are excluded no line remains. Increase petal.length or reduce hub.exclusion.", sep = ""))
       }else{
         return(paste("The petals in stratum ", i, " are too small for zigzags with this truncation, zigzag.spacing and zigzag.offset. Increase petal.length or petal.angle, or reduce zigzag.spacing.", sep = ""))
+      }
+    }
+    if(is.zz[i]){
+      planned <- template$petals[[1]]$legs.planned
+      kept <- template$petals[[1]]$legs.kept
+      if(kept < planned/2){
+        warning(paste("Only ", kept, " of ", planned, " zigzag legs per petal can be flown in stratum ", i,
+                      ": near the centre the petal is too narrow for the strips", ifelse(zz.turns[i] == "offset", " and the leg offset", ""),
+                      ". Consider fewer, wider petals", ifelse(zz.turns[i] == "offset", " or a zigzag.spacing well above zigzag.offset", ""), ".", sep = ""), call. = FALSE)
       }
     }
     if(is.rs[i] || zz.turns[i] == "offset"){

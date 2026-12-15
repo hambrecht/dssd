@@ -232,7 +232,9 @@ setMethod(
                      "p.cov.area" = "% of region covered:",
                      "line.length" = "Line length:",
                      "trackline" = "Trackline length:",
-                     "cyclictrackline" = "Cyclic trackline length:")
+                     "cyclictrackline" = "Cyclic trackline length:",
+                     "transit" = "Moves between rosette centres:",
+                     "cyclictransit" = "Moves between rosette centres (cyclic):")
      cat("\n   ", title, fill = TRUE)
      underline <- paste(rep("", (nchar(title)-3)), collapse = "")
      cat("   ", underline, fill = TRUE)

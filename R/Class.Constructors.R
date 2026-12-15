@@ -208,9 +208,11 @@ make.region <- function(region.name = "region",
 #' 180/petals, petals and the gaps between them are equal (30 degrees with 6
 #' petals). The lines are shortened where their strips (of half width equal
 #' to the truncation distance) would overlap, so that the transects never
-#' overlap: near the centre (\code{hub.exclusion}, by default
-#' truncation / sin(theta/2) where theta is the smaller of the petal and gap
-#' angles) and at the outer corners of each petal. The flight range of the
+#' overlap. Strips have flat ends, so two lines meeting at an angle theta
+#' are each shortened by truncation / tan(theta/2) from the vertex. This
+#' applies near the centre (\code{hub.exclusion}, by default using the
+#' smaller of the petal and gap angles) and at the outer corners of each
+#' petal. The flight range of the
 #' platform enters the design only through \code{petal.length}, see
 #' \code{\link{rosette.petal.length}}.
 #'
@@ -218,15 +220,20 @@ make.region <- function(region.name = "region",
 #' wedge-shaped petals which by default fill the circle (petal angle
 #' 360/petals) and zigzags within each petal. A flight goes out along the
 #' zigzag of one petal and back along the zigzag of the next. The zigzag
-#' turning points lie on the petal edges moved inwards by the truncation
-#' distance, so the strips of neighbouring petals never overlap.
+#' turning points lie on the long petal edges moved inwards by
+#' truncation x cos(petal.angle/2), which meet on the petal axis at
+#' truncation / tan(petal.angle/2) from the centre. A flat-ended strip stays
+#' inside its petal as long as each leg meets the edges at a wide enough
+#' angle. Each leg is checked for this, and legs near the centre that are too
+#' steep are not flown, so the strips of neighbouring petals never overlap.
+#' The outer edge is moved inwards by the truncation distance.
 #' \code{zigzag.spacing} is the distance along the petal axis between
 #' successive turns. With \code{zigzag.turns = "offset"} (the default)
 #' consecutive legs do not share turning points: each leg stops early so it is
 #' at least \code{zigzag.offset} (default 2 x truncation) from the next leg,
 #' and a short off-effort connector joins them, so no strips overlap. Where
 #' the petal is too narrow near the centre to separate the legs no zigzag is
-#' flown. With \code{zigzag.turns = "shared"} the legs are joined as in the
+#' flown; a warning is given if more than half of the planned legs are lost. With \code{zigzag.turns = "shared"} the legs are joined as in the
 #' "eszigzag" design and the strips overlap in a V at each turn. This option
 #' is provided for comparison with the existing zigzag designs. Note that with
 #' "shared" turns, distances to the nearest leg are cut short inside each V,
@@ -237,7 +244,13 @@ make.region <- function(region.name = "region",
 #' Rosette centres can be placed on a systematic grid (\code{centre.design =
 #' "systematic"}, rotated by the design angle), at random (\code{"random"}) or
 #' chosen at random from a set of candidate launch sites (\code{"sites"}, with
-#' the sites given as sf points in \code{launch.sites}). A rosette is kept
+#' the sites given as sf points in \code{launch.sites}). Randomly placed
+#' rosettes, or rosettes on nearby launch sites, may overlap; an animal in the
+#' overlap is then available to both rosettes. To prevent this, set
+#' \code{min.spacing} (for example to the rosette diameter): candidate
+#' centres are then taken in random order and kept only if they are at least
+#' \code{min.spacing} from every centre already kept (sequential inhibition).
+#' This makes centres more regular than independent random placement. A rosette is kept
 #' only when at least \code{seg.threshold} percent (default 50) of its
 #' footprint, the strips around its lines, lies inside the stratum (or the
 #' buffered stratum for plus sampling). The design angle gives the bearing of
@@ -245,10 +258,13 @@ make.region <- function(region.name = "region",
 #' into flights of \code{petals.per.flight}: for "rosette" designs petals are
 #' spread around the rosette (with 6 petals and 2 per flight opposite petals
 #' share a flight), for "rosettezigzag" designs adjacent petals share a
-#' flight. Petals with no line inside the region are not flown. The trackline
-#' length is the total length of all flights plus straight-line moves between
-#' consecutive rosette centres; the cyclic trackline adds the move back to the
-#' first centre. The transects returned by \code{\link{generate.transects}}
+#' flight. Petals with no line inside the region are not flown. For rosette
+#' designs the trackline is the distance flown: the total length of all
+#' flights. Each flight starts and ends at its rosette centre, so the
+#' trackline and cyclic trackline are equal. Straight-line moves between
+#' consecutive rosette centres (often made on the ground) are reported
+#' separately, in the \code{transit} and \code{cyclictransit} slots of the
+#' transects and as separate statistics by \code{\link{run.coverage}}. The transects returned by \code{\link{generate.transects}}
 #' contain the petal lines, the flight paths and the rosette centres in the
 #' slots \code{petal.lines}, \code{flights} and \code{centres}.
 #'
@@ -320,12 +336,16 @@ make.region <- function(region.name = "region",
 #' @param petals.per.flight rosette designs only: the number of petals flown
 #' in one flight.
 #' @param hub.exclusion "rosette" only: radius around the rosette centre
-#' within which radial lines are not surveyed. Calculated from the
-#' truncation distance by default, see Rosette Designs in details.
+#' within which radial lines are not surveyed. Defaults to
+#' truncation / tan(theta/2), theta being the smaller of the petal and gap
+#' angles, see Rosette Designs in details.
 #' @param centre.design rosette designs only: how rosette centres are placed,
 #' "systematic", "random" or "sites".
 #' @param launch.sites rosette designs only: an sf or sfc object of candidate
 #' launch sites (points), used when centre.design is "sites".
+#' @param min.spacing rosette designs only: an optional minimum distance
+#' between rosette centres when centre.design is "random" or "sites". See
+#' Rosette Designs in details.
 #' @param zigzag.spacing "rosettezigzag" only: the distance along the petal
 #' axis between successive zigzag turns.
 #' @param zigzag.offset "rosettezigzag" only: the minimum distance between
@@ -440,7 +460,7 @@ make.region <- function(region.name = "region",
 #' plot(design)
 #' design
 #'
-make.design <- function(region = make.region(), transect.type = "line", design = "systematic", samplers = numeric(0), line.length = numeric(0), seg.length = numeric(0), effort.allocation = numeric(0), design.angle =  0, spacing = numeric(0), edge.protocol = "minus", seg.threshold = numeric(0), bounding.shape = "rectangle", truncation = 50, coverage.grid = NULL, petals = 6, petal.length = numeric(0), petal.angle = NULL, petals.per.flight = 2, hub.exclusion = NULL, centre.design = "systematic", launch.sites = NULL, zigzag.spacing = numeric(0), zigzag.offset = NULL, zigzag.turns = "offset"){
+make.design <- function(region = make.region(), transect.type = "line", design = "systematic", samplers = numeric(0), line.length = numeric(0), seg.length = numeric(0), effort.allocation = numeric(0), design.angle =  0, spacing = numeric(0), edge.protocol = "minus", seg.threshold = numeric(0), bounding.shape = "rectangle", truncation = 50, coverage.grid = NULL, petals = 6, petal.length = numeric(0), petal.angle = NULL, petals.per.flight = 2, hub.exclusion = NULL, centre.design = "systematic", launch.sites = NULL, min.spacing = numeric(0), zigzag.spacing = numeric(0), zigzag.offset = NULL, zigzag.turns = "offset"){
   #Check if a coverage grid has been passed in - if not create one
   if(!inherits(coverage.grid, "Coverage.Grid")){
     if(!is.null(coverage.grid)){
@@ -479,6 +499,7 @@ make.design <- function(region = make.region(), transect.type = "line", design =
                     hub.exclusion = if(is.null(hub.exclusion)) numeric(0) else hub.exclusion,
                     centre.design = centre.design,
                     launch.sites = launch.sites,
+                    min.spacing = min.spacing,
                     zigzag.spacing = zigzag.spacing,
                     zigzag.offset = if(is.null(zigzag.offset)) numeric(0) else zigzag.offset,
                     zigzag.turns = zigzag.turns)

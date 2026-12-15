@@ -24,6 +24,14 @@ path (from and back to the rosette centre, on and off effort) with columns
 \code{length}.}
 
 \item{\code{centres}}{an sf object with the rosette centres (launch sites).}
+
+\item{\code{transit}}{the total length of straight-line moves between consecutive
+rosette centres, per stratum. These moves are not part of the trackline,
+which for rosette designs is the distance flown: every flight starts and
+ends at its rosette centre, so trackline and cyclic trackline are equal.}
+
+\item{\code{cyclictransit}}{the transit length plus the move from the last rosette
+centre back to the first, per stratum.}
 }}
 
 \seealso{

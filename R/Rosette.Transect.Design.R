@@ -16,11 +16,15 @@
 #' @slot petal.angle apex angle of each petal (degrees).
 #' @slot petals.per.flight number of petals flown in a single flight.
 #' @slot hub.exclusion radius around the rosette centre within which radial
-#' lines are not surveyed ("rosette" designs only).
+#' lines are not surveyed ("rosette" designs only). Defaults to
+#' truncation / tan(theta/2), theta being the smaller of the petal and gap
+#' angles.
 #' @slot centre.design how rosette centres are located: "systematic",
 #' "random" or "sites".
 #' @slot launch.sites candidate launch sites (sf points) for
 #' \code{centre.design = "sites"}.
+#' @slot min.spacing optional minimum distance between rosette centres for
+#' \code{centre.design = "random"} or \code{"sites"}.
 #' @slot zigzag.spacing distance along the petal axis between successive
 #' zigzag turns ("rosettezigzag" designs only).
 #' @slot zigzag.offset minimum distance between consecutive zigzag legs
@@ -45,6 +49,7 @@ setClass(Class = "Rosette.Transect.Design",
                                          hub.exclusion = "numeric",
                                          centre.design = "character",
                                          launch.sites = "ANY",
+                                         min.spacing = "numeric",
                                          zigzag.spacing = "numeric",
                                          zigzag.offset = "numeric",
                                          zigzag.turns = "character",
@@ -55,7 +60,7 @@ setClass(Class = "Rosette.Transect.Design",
 setMethod(
   f="initialize",
   signature="Rosette.Transect.Design",
-  definition=function(.Object, region, truncation, design, line.length, effort.allocation, spacing, samplers, design.angle, edge.protocol, seg.threshold, coverage.grid, petals, petal.length, petal.angle, petals.per.flight, hub.exclusion, centre.design, launch.sites, zigzag.spacing, zigzag.offset, zigzag.turns){
+  definition=function(.Object, region, truncation, design, line.length, effort.allocation, spacing, samplers, design.angle, edge.protocol, seg.threshold, coverage.grid, petals, petal.length, petal.angle, petals.per.flight, hub.exclusion, centre.design, launch.sites, min.spacing, zigzag.spacing, zigzag.offset, zigzag.turns){
     #Set slots
     .Object@region        <- region
     .Object@truncation    <- truncation
@@ -78,6 +83,7 @@ setMethod(
     .Object@hub.exclusion <- hub.exclusion
     .Object@centre.design <- centre.design
     .Object@launch.sites  <- launch.sites
+    .Object@min.spacing   <- min.spacing
     .Object@zigzag.spacing <- zigzag.spacing
     .Object@zigzag.offset <- zigzag.offset
     .Object@zigzag.turns  <- zigzag.turns
