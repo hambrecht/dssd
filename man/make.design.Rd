@@ -116,8 +116,9 @@ angles, see Rosette Designs in details.}
 launch sites (points), used when centre.design is "sites".}
 
 \item{min.spacing}{rosette designs only: an optional minimum distance
-between rosette centres when centre.design is "random" or "sites". See
-Rosette Designs in details.}
+between rosette centres when centre.design is "random" or "sites". For
+random placement half the rosette diameter (petal reach plus truncation)
+is recommended. See Rosette Designs in details.}
 
 \item{zigzag.spacing}{"rosettezigzag" only: the distance along the petal
 axis between successive zigzag turns.}
@@ -281,17 +282,21 @@ Rosette centres can be placed on a systematic grid (\code{centre.design =
 chosen at random from a set of candidate launch sites (\code{"sites"}, with
 the sites given as sf points in \code{launch.sites}). Randomly placed
 rosettes, or rosettes on nearby launch sites, may overlap; an animal in the
-overlap is then available to both rosettes. To prevent this, set
-\code{min.spacing} (for example to the rosette diameter): candidate
-centres are then taken in random order and kept only if they are at least
-\code{min.spacing} from every centre already kept (sequential inhibition).
-This makes centres more regular than independent random placement. It
-also pushes centres towards the boundary, where they have fewer
-neighbours to be rejected by: with \code{min.spacing} equal to the rosette
-diameter, centres in one test region were on average about a quarter closer
-to the boundary than without it, more rosettes were clipped and the
-achieved line length was about 10\% below the requested
-\code{line.length} (with half the diameter the effect was negligible).
+overlap is then available to both rosettes. To reduce this, set
+\code{min.spacing}: candidate centres are then taken in random order and
+kept only if they are at least \code{min.spacing} from every centre
+already kept (sequential inhibition). This makes centres more regular than
+independent random placement. For random placement the recommended
+setting is half the rosette diameter, i.e. the distance from the centre to
+the outer end of the petal lines plus the truncation distance (for
+triangular petals about \code{petal.length + truncation}). Neighbouring
+rosettes can then still overlap a little, but much less often. Larger
+values push centres towards the boundary, where they have fewer neighbours
+to be rejected by: with \code{min.spacing} equal to the full diameter,
+which rules out overlap, centres in one test region were on average about
+a quarter closer to the boundary than without it, more rosettes were
+clipped and the achieved line length was about 10\% below the requested
+\code{line.length}; with half the diameter the effect was negligible.
 The effort calculation described above assumes independent placement and
 does not allow for this, and coverage near the boundary changes
 accordingly; check the achieved effort and coverage with
