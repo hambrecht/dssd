@@ -129,7 +129,21 @@ run.coverage <- function(design, reps = 10, save.transects = "", run.parallel = 
         rep.seeds[[i]] <- parallel::nextRNGStream(rep.seeds[[i-1]])
       }
     }
-    parallel::clusterEvalQ(my.cluster, library(dssd))
+    # Workers start with the default library paths; give them this session's
+    # paths so they load the same dssd (as dsims does for its daemons). The
+    # paths are set and dssd is loaded in one call, as a project library
+    # manager (e.g. renv) may reset the library paths between calls.
+    worker.versions <- parallel::clusterCall(my.cluster, function(lib.paths){
+      .libPaths(lib.paths)
+      suppressPackageStartupMessages(library(dssd))
+      as.character(utils::packageVersion("dssd"))
+    }, .libPaths())
+    if(any(unlist(worker.versions) != as.character(utils::packageVersion("dssd")))){
+      stop("The parallel workers loaded dssd version ", unlist(worker.versions)[1],
+           " but this session uses version ", utils::packageVersion("dssd"),
+           ". Install the same version in all libraries or run without run.parallel.",
+           call. = FALSE)
+    }
     worker.state <- list(design = design,
                          pts = pts,
                          grid.count = grid.count,
