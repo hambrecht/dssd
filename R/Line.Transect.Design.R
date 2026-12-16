@@ -227,7 +227,7 @@ gt.LT.fun.body <- function(object, quiet, ...){
         cyclictrackline[strat] <- track.temp$cyclictrackline
       }
     }else if(design[strat] %in% c("rosette", "rosettezigzag")){
-      temp <- generate.rosettes(object, strat, samplers[strat], line.length[strat], spacing[strat], by.spacing[strat], quiet = quiet)
+      temp <- generate.rosettes(object, strat, samplers[strat], line.length[strat], spacing[strat], by.spacing[strat], quiet = quiet, random.angle = isTRUE(rep_len(orig.angles, strata.no)[strat] == -1))
       if(!is.null(temp)){
         transects[[strat]] <- temp$transects
         polys[[strat]] <- temp$cover.polys

@@ -199,7 +199,19 @@ make.region <- function(region.name = "region",
 #' petals. The number of rosettes is set with \code{samplers}, derived from
 #' \code{line.length} (total on-effort line length) or, for systematically
 #' placed rosettes, from \code{spacing} (the distance between rosette
-#' centres), with the usual priority between these arguments. Rosette
+#' centres), with the usual priority between these arguments. When the
+#' effort is given as \code{line.length}, the spacing (systematic centres)
+#' or number of rosettes (random centres or launch sites) is based on the
+#' expected on-effort length of a rosette after it is clipped at the stratum
+#' boundary, given the rule deciding which rosettes are kept
+#' (\code{seg.threshold}), not on complete rosettes. This is calculated once
+#' per design on a regular grid of candidate centres (averaging over angles
+#' when the design angle is random), so the achieved line length matches
+#' \code{line.length} on average. It still varies between surveys, and for
+#' random centres the number of rosettes is rounded, which matters when only
+#' a few rosettes are placed. With \code{samplers} or \code{spacing} given
+#' directly, the effort is not adjusted and rosettes cut by the boundary give
+#' less on-effort line than complete rosettes would. Rosette
 #' arguments may take one value per stratum.
 #'
 #' The "rosette" design (Linchant et al. 2015, 2023) uses triangular petals.
@@ -219,13 +231,15 @@ make.region <- function(region.name = "region",
 #' The "rosettezigzag" design (Fust & Loos 2023) divides the rosette into
 #' wedge-shaped petals which by default fill the circle (petal angle
 #' 360/petals) and zigzags within each petal. A flight goes out along the
-#' zigzag of one petal and back along the zigzag of the next. The zigzag
-#' turning points lie on the long petal edges moved inwards by
-#' truncation x cos(petal.angle/2), which meet on the petal axis at
-#' truncation / tan(petal.angle/2) from the centre. A flat-ended strip stays
-#' inside its petal as long as each leg meets the edges at a wide enough
-#' angle. Each leg is checked for this, and legs near the centre that are too
-#' steep are not flown, so the strips of neighbouring petals never overlap.
+#' zigzag of one petal and back along the zigzag of the next. Strips have
+#' flat ends, so a leg's strip stays inside its petal when each turning point
+#' lies at least truncation x cos(psi) from the petal edge, psi being the
+#' angle between the leg and the edge; each turning point is placed at
+#' exactly that distance. The zigzag starts on the petal axis at
+#' truncation / tan(petal.angle/2) from the centre, where the two edges moved
+#' inwards by truncation x cos(petal.angle/2) meet (the inset for a leg along
+#' the axis). Legs near the centre that cannot clear both edges are not
+#' flown, so the strips of neighbouring petals never overlap.
 #' The outer edge is moved inwards by the truncation distance.
 #' \code{zigzag.spacing} is the distance along the petal axis between
 #' successive turns. With \code{zigzag.turns = "offset"} (the default)
@@ -250,17 +264,36 @@ make.region <- function(region.name = "region",
 #' \code{min.spacing} (for example to the rosette diameter): candidate
 #' centres are then taken in random order and kept only if they are at least
 #' \code{min.spacing} from every centre already kept (sequential inhibition).
-#' This makes centres more regular than independent random placement. A rosette is kept
+#' This makes centres more regular than independent random placement. It
+#' also pushes centres towards the boundary, where they have fewer
+#' neighbours to be rejected by: with \code{min.spacing} equal to the rosette
+#' diameter, centres in one test region were on average about a quarter closer
+#' to the boundary than without it, more rosettes were clipped and the
+#' achieved line length was about 10\% below the requested
+#' \code{line.length} (with half the diameter the effect was negligible).
+#' The effort calculation described above assumes independent placement and
+#' does not allow for this, and coverage near the boundary changes
+#' accordingly; check the achieved effort and coverage with
+#' \code{\link{run.coverage}}. A rosette is kept
 #' only when at least \code{seg.threshold} percent (default 50) of its
 #' footprint, the strips around its lines, lies inside the stratum (or the
-#' buffered stratum for plus sampling). The design angle gives the bearing of
+#' buffered stratum for plus sampling); such rosettes may be centred outside
+#' the stratum. With \code{seg.threshold = 0} rosette centres are instead
+#' placed only inside the stratum, anywhere up to its boundary. In both cases
+#' petals are clipped at the stratum boundary (minus sampling) and petals
+#' that lie entirely outside are not flown. Coverage is then lower near the
+#' boundary, which the analysis has to allow for. The design angle gives the bearing of
 #' the first petal; a value of -1 gives a random angle. Petals are grouped
 #' into flights of \code{petals.per.flight}: for "rosette" designs petals are
 #' spread around the rosette (with 6 petals and 2 per flight opposite petals
 #' share a flight), for "rosettezigzag" designs adjacent petals share a
-#' flight. Petals with no line inside the region are not flown. For rosette
+#' flight. Petals with no line inside the region are not flown, and the
+#' remaining petals of a rosette are regrouped into as few flights as
+#' possible, with at most \code{petals.per.flight} petals per flight
+#' ("rosettezigzag" flights still only join neighbouring petals). For rosette
 #' designs the trackline is the distance flown: the total length of all
-#' flights. Each flight starts and ends at its rosette centre, so the
+#' flights (including any part flown outside the region), while the line
+#' length is the on-effort length inside the region. Each flight starts and ends at its rosette centre, so the
 #' trackline and cyclic trackline are equal. Straight-line moves between
 #' consecutive rosette centres (often made on the ground) are reported
 #' separately, in the \code{transit} and \code{cyclictransit} slots of the
@@ -318,7 +351,9 @@ make.region <- function(region.name = "region",
 #' percentage of a rosette's footprint that must lie inside the region. By default, the value of 50, means that only segments that are
 #' more than half inside the survey region will be retained. To retain all segments,
 #' no matter how small they are when clipped to the survey region boundary set this
-#' value to 0.
+#' value to 0. For rosette designs a value of 0 places rosette centres inside
+#' the region only (anywhere up to the boundary), with petals clipped at the
+#' boundary.
 #' @param bounding.shape only applicable to zigzag designs. A character value saying
 #' whether the zigzag transects should be generated using a minimum bounding
 #' "rectangle" or "convex.hull". The default is a minimum bounding rectangle.

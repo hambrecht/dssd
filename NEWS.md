@@ -3,6 +3,8 @@
 Enhancements
 
 * New rosette line transect designs for platforms flown from a launch site, such as unmanned aerial vehicles: `design = "rosette"` (triangular petals, Linchant et al. 2015, 2023) and `design = "rosettezigzag"` (zigzags within wedge-shaped petals, Fust & Loos 2023). They are set up with `make.design()`, which gains the arguments `petals`, `petal.length`, `petal.angle`, `petals.per.flight`, `hub.exclusion`, `centre.design`, `launch.sites`, `zigzag.spacing`, `zigzag.offset` and `zigzag.turns`; the existing effort arguments set the number of rosettes. Each rosette is one sampler, so encounter rate variance is estimated between rosettes. Strips have flat ends, so lines meeting at an angle theta are shortened by truncation / tan(theta/2) from the vertex (at the hub and petal corners); zigzag turning points are placed at the exact distance from the petal edges that keeps each strip inside its petal, and with `zigzag.turns = "offset"` consecutive legs are kept `zigzag.offset` apart, so transects never overlap. Rosette centres can be systematic, random or chosen from candidate launch sites, optionally at least `min.spacing` apart. The generated transects (class `Rosette.Transect`) also hold the petal lines, the flight paths and the rosette centres. The trackline of a rosette design is the distance flown; moves between rosette centres are reported separately (`transit`, `cyclictransit`, also in `run.coverage()` statistics).
+* Rosette designs near the region boundary: with `seg.threshold = 0` rosette centres are placed only inside the region (anywhere up to the boundary), petals are clipped at the boundary and petals entirely outside are not flown. The petals that remain are regrouped into as few flights as possible with at most `petals.per.flight` per flight (zigzag flights still only join neighbouring petals), and the flights, trackline and cyclic trackline reflect the regrouped flights.
+* When the effort of a rosette design is given as `line.length`, the spacing (systematic centres) or number of rosettes (random centres, launch sites) is now based on the expected on-effort length after rosettes are clipped at the stratum boundary, not on complete rosettes, so the achieved line length matches `line.length` on average. The calculation uses a fixed grid of candidate centres (no random numbers) and is cached per design. `make.design()` warns when fewer than about 10 rosettes are expected in a stratum.
 * New `rosette.petal.length()` calculates the petal length of a rosette design from the flight range of the platform.
 * `run.coverage()` gains a `run.parallel` option to run the coverage repetitions on multiple cores. Each repetition has its own L'Ecuyer-CMRG random number stream, so parallel results are reproducible after `set.seed()` for any number of cores.
 * Faster transect generation: the geometry validity check now uses `extSoftVersion()` rather than `sessionInfo()`, and transects are assembled across strata without growing an sfc object in a loop.
@@ -11,8 +13,8 @@ Enhancements
 Bug Fixes
 
 * Fixed typos in the design check warning messages ("vaues", "sampers").
-* Covered areas of rosettes are built from the strips of each line separately: a single flat-capped buffer of a rosette whose petals were clipped at the region boundary could lose area.
 * `run.coverage(run.parallel = TRUE)` passes the session's library paths to its workers, so they load the same dssd as the session (as dsims does for its daemons), and stops if a worker loads a different version.
+* Covered areas of rosettes are built from the strips of each line separately: a single flat-capped buffer of a rosette whose petals were clipped at the region boundary could lose area.
 
 # dssd 1.0.3
 

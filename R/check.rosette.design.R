@@ -208,5 +208,32 @@ check.rosette.design <- function(object){
       }
     }
   }
+  # FEW ROSETTES: encounter rate variance is estimated between rosettes, so
+  # warn when only a few are expected (allowing for clipping at the boundary)
+  areas <- object@region@area
+  alloc <- if(length(object@effort.allocation) == strata.count) object@effort.allocation else areas/sum(areas)
+  stratum.value <- function(x){
+    if(length(x) == 0) return(rep(NA_real_, strata.count))
+    if(length(x) == 1 && strata.count > 1) return(x*alloc)
+    rep_len(x, strata.count)
+  }
+  samplers <- stratum.value(object@samplers)
+  line.length <- if(all(is.na(samplers))) stratum.value(object@line.length) else rep(NA_real_, strata.count)
+  spacing <- if(length(object@spacing) > 0) rep_len(object@spacing, strata.count) else rep(NA_real_, strata.count)
+  check.obj <- object
+  check.obj@design.angle <- rep_len(object@design.angle, strata.count)
+  check.obj@edge.protocol <- rep_len(object@edge.protocol, strata.count)
+  for(i in which(is.any)){
+    random.angle <- check.obj@design.angle[i] == -1
+    n <- if(!is.na(spacing[i])){
+      rosette.expected.count(check.obj, i, NA, NA, spacing[i], random.angle)
+    }else{
+      rosette.expected.count(check.obj, i, samplers[i], line.length[i], NA, random.angle)
+    }
+    if(!is.na(n) && n < 10){
+      warning(paste("Only about ", round(n, 1), " rosettes are expected in stratum ", i,
+                    ". Encounter rate variance is estimated between rosettes, so with fewer than about 10 rosettes the variance (and confidence intervals) will be poorly estimated, and the number of rosettes, which is rounded, may give an on-effort line length well away from the one requested.", sep = ""), call. = FALSE)
+    }
+  }
   return(object)
 }

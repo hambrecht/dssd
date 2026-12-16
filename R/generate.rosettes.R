@@ -225,6 +225,66 @@ rosette.template <- function(type, petals, petal.length, petal.angle,
        ok = all(vapply(petal.list, function(p) p$ok, logical(1))))
 }
 
+# Regroups the petals that are flown (those with some on-effort line inside
+# the region) into flights of at most petals.per.flight petals. When every
+# petal is flown this gives the template grouping. "rosette" designs spread
+# the flown petals over the flights as in rosette.flights(). "rosettezigzag"
+# flights go out along one petal and back along the next, so only petals
+# that are next to each other share a flight: the flown petals are split into
+# runs of neighbouring petals (wrapping around the rosette) and each run is
+# cut into flights in order.
+rosette.regroup <- function(flown, petals, petals.per.flight, type){
+  flown <- sort(flown)
+  n <- length(flown)
+  if(n == petals){
+    return(rosette.flights(petals, petals.per.flight, type))
+  }
+  if(type == "rosette"){
+    n.flights <- ceiling(n/petals.per.flight)
+    flight <- integer(n)
+    for(f in seq_len(n.flights)){
+      flight[seq(f, n, by = n.flights)] <- f
+    }
+    return(flight)
+  }
+  # Start each run at a flown petal whose previous petal is not flown
+  prev <- ifelse(flown == 1, petals, flown - 1)
+  starts <- which(!(prev %in% flown))
+  order.ids <- integer(0)
+  run.id <- integer(0)
+  for(r in seq_along(starts)){
+    k <- flown[starts[r]]
+    repeat{
+      order.ids <- c(order.ids, k)
+      run.id <- c(run.id, r)
+      k <- if(k == petals) 1 else k + 1
+      if(!(k %in% flown)) break
+    }
+  }
+  flight.ordered <- integer(n)
+  f <- 0
+  for(r in unique(run.id)){
+    idx <- which(run.id == r)
+    flight.ordered[idx] <- f + ceiling(seq_along(idx)/petals.per.flight)
+    f <- max(flight.ordered[idx])
+  }
+  # Return flights in the order of the (sorted) flown petals, together with
+  # the order in which petals are flown within each flight
+  flight <- flight.ordered[match(flown, order.ids)]
+  attr(flight, "sequence") <- order.ids
+  flight
+}
+
+# Petals of flight f in the order they are flown
+rosette.flight.petals <- function(flown, flight, f){
+  ids <- flown[flight == f]
+  sequence <- attr(flight, "sequence")
+  if(!is.null(sequence)){
+    ids <- sequence[sequence %in% ids]
+  }
+  ids
+}
+
 # Full flight path for the given petals of one flight (template coordinates).
 # Triangular petals all start and end at the hub. Zigzag petals alternate
 # between being flown outwards and inwards.
@@ -293,21 +353,118 @@ rosette.overlap <- function(template, truncation){
   (total - united)/total
 }
 
-# Generates the rosettes for one stratum
-generate.rosettes <- function(design, strata.id, samplers, line.length, spacing, by.spacing, quiet = FALSE){
+# Cache of expected on-effort lengths (one entry per design geometry), so
+# that the calculation is done once per session and not for every survey
+rosette.cache <- new.env(parent = emptyenv())
+
+# Expected on-effort length of the rosettes in one stratum, allowing for
+# rosettes being clipped at the boundary and for the rule deciding which
+# centres are kept. Candidate centres c are taken on a regular grid over the
+# candidate region; l(c) is the length of a rosette centred at c inside the
+# region (0 if the centre would not be kept). Returns
+#   J: the integral of l(c) over the plane, so a systematic grid with spacing
+#      s gives an expected on-effort length of J / s^2, and
+#   mean.length: the mean of l(c) over the centres that would be kept (or over
+#      the launch sites that would be kept for centre.design = "sites").
+# With a random design angle l(c) is averaged over angles. The grid is fixed
+# (no random numbers are used), so results do not depend on the RNG state.
+rosette.expected.effort <- function(design, strata.id, template.lines, footprint,
+                                    radius, clip.region, candidate.region,
+                                    centres.inside, threshold, random.angle,
+                                    n.grid = 1000){
+  angle <- design@design.angle[strata.id]
+  centre.design <- design@centre.design[strata.id]
+  sites <- NULL
+  if(centre.design == "sites"){
+    sites <- sf::st_coordinates(sf::st_geometry(design@launch.sites))[, 1:2, drop = FALSE]
+  }
+  key <- paste(c(design@region@region.name, strata.id, sf::st_bbox(clip.region),
+                 sf::st_area(clip.region), round(sf::st_length(template.lines), 6),
+                 radius, threshold, centres.inside, centre.design,
+                 if(random.angle) "random" else angle, n.grid,
+                 if(!is.null(sites)) c(nrow(sites), sum(sites))),
+               collapse = "_")
+  if(!is.null(rosette.cache[[key]])){
+    return(rosette.cache[[key]])
+  }
+  full.length <- sf::st_length(template.lines)
+  footprint.area <- sf::st_area(footprint)
+  # Angles relative to the template's angle (the template is already drawn
+  # at the design angle); a random angle is averaged over 12 angles
+  deltas <- if(random.angle) (0:11)*30 else 0
+  rot <- function(g, d){
+    if(d == 0) return(g)
+    b <- d/180*pi
+    g * matrix(c(cos(b), sin(b), -sin(b), cos(b)), 2)
+  }
+  lines.rot <- lapply(deltas, function(d) rot(template.lines, d))
+  fp.rot <- lapply(deltas, function(d) rot(footprint, d))
+  # Length inside the region of a rosette at centre pt, 0 if not kept
+  kept.length <- function(pt, k){
+    g <- lines.rot[[k]] + pt
+    if(centres.inside){
+      if(lengths(sf::st_intersects(sf::st_point(pt), clip.region)) == 0) return(0)
+    }else{
+      fp <- fp.rot[[k]] + pt
+      if(sf::st_area(sf::st_intersection(fp, clip.region))/footprint.area*100 < threshold) return(0)
+    }
+    clipped <- rosette.line.parts(sf::st_intersection(g, clip.region))
+    if(length(clipped) == 0) return(0)
+    sum(vapply(clipped, function(m) sum(sqrt(rowSums(diff(m)^2))), numeric(1)))
+  }
+  evaluate <- function(pts){
+    # Centres far enough inside the region keep their whole rosette
+    within <- lengths(sf::st_intersects(sf::st_sfc(lapply(seq_len(nrow(pts)), function(i) sf::st_point(pts[i,]))), clip.region)) > 0
+    dist <- rep(0, nrow(pts))
+    if(any(within)){
+      boundary <- sf::st_boundary(clip.region)
+      dist[within] <- as.numeric(sf::st_distance(sf::st_sfc(lapply(which(within), function(i) sf::st_point(pts[i,]))), sf::st_sfc(boundary)))
+    }
+    vapply(seq_len(nrow(pts)), function(i){
+      if(within[i] && dist[i] > radius + design@truncation){
+        return(full.length)
+      }
+      k <- (i - 1) %% length(deltas) + 1
+      kept.length(pts[i,], k)
+    }, numeric(1))
+  }
+  if(!is.null(sites)){
+    l <- evaluate(sites)
+    result <- list(J = NA, mean.length = if(any(l > 0)) mean(l[l > 0]) else 0)
+  }else{
+    bbox <- sf::st_bbox(candidate.region)
+    cell <- sqrt((bbox[["xmax"]] - bbox[["xmin"]])*(bbox[["ymax"]] - bbox[["ymin"]])/n.grid)
+    xs <- seq(bbox[["xmin"]] + cell/2, bbox[["xmax"]], by = cell)
+    ys <- seq(bbox[["ymin"]] + cell/2, bbox[["ymax"]], by = cell)
+    pts <- as.matrix(expand.grid(xs, ys))
+    dimnames(pts) <- NULL
+    # Only candidate centres can be kept
+    in.cand <- lengths(sf::st_intersects(sf::st_sfc(lapply(seq_len(nrow(pts)), function(i) sf::st_point(pts[i,]))), candidate.region)) > 0
+    l <- rep(0, nrow(pts))
+    if(any(in.cand)){
+      l[in.cand] <- evaluate(pts[in.cand, , drop = FALSE])
+    }
+    result <- list(J = sum(l)*cell^2,
+                   mean.length = if(any(l > 0)) mean(l[l > 0]) else 0)
+  }
+  assign(key, result, envir = rosette.cache)
+  result
+}
+
+# Geometry shared by transect generation and the effort calculation for one
+# stratum: the rosette template drawn at the given angle, its footprint, the
+# region rosettes are clipped to and the region candidate centres come from
+rosette.geometry <- function(design, strata.id, angle){
   region <- design@region
   sf.column <- attr(region@region, "sf_column")
   strata <- region@region[[sf.column]][[strata.id]]
   truncation <- design@truncation
-  type <- design@design[strata.id]
-  centre.design <- design@centre.design[strata.id]
-  angle <- design@design.angle[strata.id]
   # Region the transects are clipped to
   clip.region <- strata
   if(design@edge.protocol[strata.id] == "plus"){
     clip.region <- sf::st_buffer(strata, truncation)
   }
-  template <- rosette.template(type = type,
+  template <- rosette.template(type = design@design[strata.id],
                                petals = design@petals[strata.id],
                                petal.length = design@petal.length[strata.id],
                                petal.angle = design@petal.angle[strata.id],
@@ -320,14 +477,91 @@ generate.rosettes <- function(design, strata.id, samplers, line.length, spacing,
                                zigzag.turns = design@zigzag.turns[strata.id])
   all.pieces <- unlist(lapply(template$petals, function(p) p$on), recursive = FALSE)
   template.lines <- sf::st_multilinestring(all.pieces)
-  footprint <- rosette.strips(template.lines, truncation)
-  footprint.area <- sf::st_area(footprint)
-  rosette.length <- sf::st_length(template.lines)
   radius <- max(vapply(all.pieces, function(m) max(sqrt(rowSums(m^2))), numeric(1)))
-  # Number of rosettes / spacing
+  threshold <- design@seg.threshold[strata.id]
+  # With seg.threshold = 0 rosette centres can lie anywhere inside the
+  # stratum, up to its boundary, and petals are clipped at the boundary.
+  # Otherwise a rosette can be centred outside the stratum as long as enough
+  # of its footprint lies inside.
+  centres.inside <- threshold <= 0
+  list(strata = strata, clip.region = clip.region, template = template,
+       template.lines = template.lines,
+       footprint = rosette.strips(template.lines, truncation),
+       rosette.length = sf::st_length(template.lines),
+       radius = radius, threshold = threshold, centres.inside = centres.inside,
+       candidate.region = if(centres.inside) strata else sf::st_buffer(clip.region, radius))
+}
+
+# Expected number of rosettes and on-effort length in one stratum for the
+# effort given in the design (used to warn about designs with few rosettes).
+# samplers, line.length and spacing are the values for this stratum.
+rosette.expected.count <- function(design, strata.id, samplers, line.length, spacing, random.angle){
+  angle <- if(random.angle) 0 else design@design.angle[strata.id]
+  g <- rosette.geometry(design, strata.id, angle)
+  if(!is.na(samplers)){
+    return(samplers)
+  }
+  effort <- rosette.expected.effort(design, strata.id, g$template.lines, g$footprint,
+                                    g$radius, g$clip.region, g$candidate.region,
+                                    g$centres.inside, g$threshold, random.angle)
+  if(effort$mean.length <= 0) return(0)
+  if(!is.na(spacing) && design@centre.design[strata.id] == "systematic"){
+    return(effort$J/spacing^2/effort$mean.length)
+  }
+  if(!is.na(line.length)){
+    return(line.length/effort$mean.length)
+  }
+  NA
+}
+
+# Generates the rosettes for one stratum
+generate.rosettes <- function(design, strata.id, samplers, line.length, spacing, by.spacing, quiet = FALSE, random.angle = FALSE){
+  truncation <- design@truncation
+  type <- design@design[strata.id]
+  centre.design <- design@centre.design[strata.id]
+  angle <- design@design.angle[strata.id]
+  g <- rosette.geometry(design, strata.id, angle)
+  strata <- g$strata
+  clip.region <- g$clip.region
+  template <- g$template
+  template.lines <- g$template.lines
+  footprint <- g$footprint
+  footprint.area <- sf::st_area(footprint)
+  rosette.length <- g$rosette.length
+  radius <- g$radius
+  threshold <- g$threshold
+  centres.inside <- g$centres.inside
+  candidate.region <- g$candidate.region
+  # Keeps a candidate centre if enough of its footprint lies in the region
+  inside <- function(centre){
+    fp <- footprint + centre
+    sf::st_area(sf::st_intersection(fp, clip.region))/footprint.area*100 >= threshold
+  }
+  if(centres.inside){
+    inside <- function(centre){
+      lengths(sf::st_intersects(sf::st_point(centre), strata)) > 0
+    }
+  }
+  # Number of rosettes / spacing. When these come from a line length, they
+  # are based on the expected on-effort length after clipping rosettes at
+  # the boundary, not on complete rosettes.
   if(!by.spacing){
     if(is.na(samplers)){
-      samplers <- round(line.length/rosette.length)
+      effort <- rosette.expected.effort(design, strata.id, template.lines, footprint,
+                                        radius, clip.region, candidate.region,
+                                        centres.inside, threshold, random.angle)
+      if(centre.design == "systematic"){
+        if(effort$J <= 0){
+          samplers <- 0
+        }else{
+          spacing <- sqrt(effort$J/line.length)
+          samplers <- max(1, round(line.length/effort$mean.length))
+        }
+      }else{
+        samplers <- if(effort$mean.length > 0) round(line.length/effort$mean.length) else 0
+      }
+    }else if(centre.design == "systematic"){
+      spacing <- (sf::st_area(strata)/samplers)^0.5
     }
     if(samplers < 1){
       if(!quiet){
@@ -335,17 +569,7 @@ generate.rosettes <- function(design, strata.id, samplers, line.length, spacing,
       }
       return(NULL)
     }
-    if(centre.design == "systematic"){
-      spacing <- (sf::st_area(strata)/samplers)^0.5
-    }
   }
-  # Keeps a candidate centre if enough of its footprint lies in the region
-  threshold <- design@seg.threshold[strata.id]
-  inside <- function(centre){
-    fp <- footprint + centre
-    sf::st_area(sf::st_intersection(fp, clip.region))/footprint.area*100 >= threshold
-  }
-  candidate.region <- sf::st_buffer(clip.region, radius)
   if(centre.design == "systematic" && spacing < 2*(radius + truncation) && !quiet){
     warning(paste("The spacing between rosette centres in strata ", strata.id, " (", round(spacing, 2), ") is less than the rosette diameter, neighbouring rosettes may overlap.", sep = ""), call. = FALSE)
   }
@@ -429,14 +653,18 @@ generate.rosettes <- function(design, strata.id, samplers, line.length, spacing,
     petal.rows[[idx]] <- list(petal = flown,
                               flight = template$flight[flown],
                               geom = lapply(clipped[flown], sf::st_multilinestring))
-    # Only petals with some on-effort line in the region are flown
-    flights <- unique(template$flight[flown])
-    paths <- lapply(flights, function(f){
-      ids <- flown[template$flight[flown] == f]
+    # Only petals with some on-effort line in the region are flown; they are
+    # regrouped into flights of at most petals.per.flight petals
+    flight <- rosette.regroup(flown, length(template$petals),
+                              design@petals.per.flight[strata.id], type)
+    flights <- sort(unique(flight))
+    flight.ids <- lapply(flights, function(f) rosette.flight.petals(flown, flight, f))
+    paths <- lapply(flight.ids, function(ids){
       sf::st_linestring(rosette.flight.path(template, ids)) + centre
     })
+    petal.rows[[idx]]$flight <- as.vector(flight)
     flight.rows[[idx]] <- list(flight = flights,
-                               petals = vapply(flights, function(f) paste(flown[template$flight[flown] == f], collapse = ","), character(1)),
+                               petals = vapply(flight.ids, paste, character(1), collapse = ","),
                                geom = paths)
     trackline <- trackline + sum(vapply(paths, sf::st_length, numeric(1)))
   }
