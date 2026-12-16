@@ -226,3 +226,13 @@ test_that("Rosette coverage runs", {
   expect_equal(length(design@coverage.scores), length(cover@grid$geometry))
   expect_true(all(design@design.statistics$trackline["Mean", ] > 0))
 })
+
+test_that("Covered area of a clipped rosette is the union of its line strips", {
+  w <- 60
+  # Lines that end on each other, as rosette lines clipped at a boundary can
+  lines <- st_multilinestring(list(rbind(c(0, 0), c(1000, 0)), rbind(c(0, 0), c(0, 1000)),
+                                   rbind(c(500, 500), c(900, 900))))
+  strips <- dssd:::rosette.strips(lines, w)
+  parts <- st_buffer(st_cast(st_sfc(lines), "LINESTRING"), w, endCapStyle = "FLAT")
+  expect_equal(as.numeric(st_area(strips)), as.numeric(st_area(st_union(parts))))
+})

@@ -270,9 +270,14 @@ rosette.petal.geom <- function(petal){
   sf::st_multilinestring(petal$on)
 }
 
-# Covered area of a (possibly clipped) set of lines: flat-ended strips
+# Covered area of a (possibly clipped) set of lines: flat-ended strips.
+# Each line is buffered on its own and the strips are then unioned: a single
+# flat-capped buffer of a MULTILINESTRING can lose area when lines clipped at
+# the region boundary end on each other.
 rosette.strips <- function(lines, truncation){
-  sf::st_buffer(lines, truncation, endCapStyle = "FLAT")
+  parts <- sf::st_cast(sf::st_sfc(lines), "LINESTRING")
+  strips <- sf::st_buffer(parts, truncation, endCapStyle = "FLAT")
+  sf::st_union(strips)[[1]]
 }
 
 # Checks whether the strips of a rosette template overlap each other.

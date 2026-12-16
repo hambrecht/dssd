@@ -11,6 +11,7 @@ Enhancements
 Bug Fixes
 
 * Fixed typos in the design check warning messages ("vaues", "sampers").
+* Covered areas of rosettes are built from the strips of each line separately: a single flat-capped buffer of a rosette whose petals were clipped at the region boundary could lose area.
 * `run.coverage(run.parallel = TRUE)` passes the session's library paths to its workers, so they load the same dssd as the session (as dsims does for its daemons), and stops if a worker loads a different version.
 
 # dssd 1.0.3
