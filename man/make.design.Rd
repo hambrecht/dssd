@@ -231,7 +231,12 @@ per design on a regular grid of candidate centres (averaging over angles
 when the design angle is random), so the achieved line length matches
 \code{line.length} on average. It still varies between surveys, and for
 random centres the number of rosettes is rounded, which matters when only
-a few rosettes are placed. With \code{samplers} or \code{spacing} given
+a few rosettes are placed. With few rosettes per stratum the achieved
+line length of a single survey can vary widely even when the mean is on
+target (for example from about 72\% to 115\% of \code{line.length}),
+because each rosette that is added, dropped or cut by the boundary is a
+large share of the total; check the spread with \code{\link{run.coverage}}.
+With \code{samplers} or \code{spacing} given
 directly, the effort is not adjusted and rosettes cut by the boundary give
 less on-effort line than complete rosettes would. Rosette
 arguments may take one value per stratum.
